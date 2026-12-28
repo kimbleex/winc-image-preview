@@ -31,7 +31,39 @@
       "macos",
       "linux",
       "windows"
-    ]
+    ],
+    "binaries": {
+      "macos-arm64": {
+        "url": "https://github.com/kimbleex/winc-image-preview/releases/download/v0.1.0/image-preview-macos-arm64.zip",
+        "sha256": "93b27b02b7cdea2f6cb863e9207ca5e3da18e07a07078befb791816cb1d85f94",
+        "size": 3105680
+      },
+      "macos-x64": {
+        "url": "https://github.com/kimbleex/winc-image-preview/releases/download/v0.1.0/image-preview-macos-x64.zip",
+        "sha256": "b33898d0fd54690220bb62530c9837e11b2c4c1e3bcd1074e294ce6b344f6a74",
+        "size": 3441480
+      },
+      "linux-arm64": {
+        "url": "https://github.com/kimbleex/winc-image-preview/releases/download/v0.1.0/image-preview-linux-arm64.zip",
+        "sha256": "bfad8a9030113b29ecb36e625d47fcd0bd3678393cae5f7589548bfc581d52c1",
+        "size": 3176317
+      },
+      "linux-x64": {
+        "url": "https://github.com/kimbleex/winc-image-preview/releases/download/v0.1.0/image-preview-linux-x64.zip",
+        "sha256": "8b8e7885600db1a865a1e021b16567c89659b98395a0965af438c516f0a0fbf7",
+        "size": 3529205
+      },
+      "windows-arm64": {
+        "url": "https://github.com/kimbleex/winc-image-preview/releases/download/v0.1.0/image-preview-windows-arm64.zip",
+        "sha256": "2bb951882e24de066d73f811e8ff3e3334394300d495e0dce1329e097c599b63",
+        "size": 3269877
+      },
+      "windows-x64": {
+        "url": "https://github.com/kimbleex/winc-image-preview/releases/download/v0.1.0/image-preview-windows-x64.zip",
+        "sha256": "a1701271e5b90caa645f65c968ffdd70aaaf76aa75a04e9988b524e8ed9df2a0",
+        "size": 3591557
+      }
+    }
   },
   "contributes": {
     "pages": [
