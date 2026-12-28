@@ -1,0 +1,78 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "license": "MIT",
+  "id": "kimbleex.image-preview",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "winc": ">=0.4.0",
+  "description": "%plugin.description%",
+  "categories": [
+    "viewers"
+  ],
+  "permissions": [
+    {
+      "kind": "process",
+      "command": "${plugin:dir}/.winc-bin/winc-image-preview"
+    },
+    {
+      "kind": "process",
+      "command": "${plugin:dir}/.winc-bin/winc-image-preview.exe"
+    }
+  ],
+  "main": {
+    "command": {
+      "macos": "${plugin:dir}/.winc-bin/winc-image-preview",
+      "linux": "${plugin:dir}/.winc-bin/winc-image-preview",
+      "windows": "${plugin:dir}/.winc-bin/winc-image-preview.exe"
+    },
+    "platforms": [
+      "macos",
+      "linux",
+      "windows"
+    ]
+  },
+  "contributes": {
+    "pages": [
+      {
+        "id": "preview",
+        "title": "%plugin.name%",
+        "opens": [
+          "*.avif",
+          "*.AVIF",
+          "*.heic",
+          "*.HEIC",
+          "*.heif",
+          "*.HEIF",
+          "*.jxl",
+          "*.JXL",
+          "*.psd",
+          "*.PSD",
+          "*.icns",
+          "*.ICNS",
+          "*.tga",
+          "*.TGA",
+          "*.qoi",
+          "*.QOI",
+          "*.dds",
+          "*.DDS",
+          "*.exr",
+          "*.EXR",
+          "*.hdr",
+          "*.HDR",
+          "*.pbm",
+          "*.PBM",
+          "*.pgm",
+          "*.PGM",
+          "*.ppm",
+          "*.PPM",
+          "*.pam",
+          "*.PAM",
+          "*.pnm",
+          "*.PNM"
+        ]
+      }
+    ]
+  }
+}

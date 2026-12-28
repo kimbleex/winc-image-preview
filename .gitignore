@@ -1,0 +1,4 @@
+/target/
+**/.winc-bin/
+.DS_Store
+/*.zip

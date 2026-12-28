@@ -1,0 +1,13 @@
+{
+  "plugin.name": "Image Preview",
+  "plugin.description": "Preview AVIF, HEIC, HEIF, JPEG XL, PSD, ICNS, TGA, QOI, DDS, EXR, HDR and Netpbm images in zoomable tabs.",
+  "upgrade": "This preview needs Winc 0.4.0 or later with raster document views.",
+  "invalid": "Unsupported image preview request.",
+  "limit": "Preview size limit reached. Try a smaller image or close other image tabs.",
+  "stale": "The image has changed. Reopen its tab.",
+  "readonly": "Image previews are read-only.",
+  "busy": "The image viewer is busy. Try again.",
+  "target": "Winc could not access the temporary preview file.",
+  "decode": "Could not decode the image. Check the file format and compression.",
+  "cancelled": "Preview cancelled."
+}

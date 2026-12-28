@@ -1,0 +1,13 @@
+{
+  "plugin.name": "图片预览",
+  "plugin.description": "在可缩放的标签页中预览 AVIF、HEIC、HEIF、JPEG XL、PSD、ICNS、TGA、QOI、DDS、EXR、HDR 和 Netpbm 图片。",
+  "upgrade": "需要 Winc 0.4.0 或更高版本的位图文档视图支持。",
+  "invalid": "不支持此图片预览请求。",
+  "limit": "已达到预览容量上限。请尝试较小的图片或关闭其他图片标签页。",
+  "stale": "图片已更改，请重新打开标签页。",
+  "readonly": "图片预览仅供查看。",
+  "busy": "图片查看器正忙，请稍后重试。",
+  "target": "无法访问 Winc 提供的临时预览文件。",
+  "decode": "无法解码图片，请检查文件格式和压缩方式。",
+  "cancelled": "已取消预览。"
+}

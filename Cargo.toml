@@ -1,0 +1,19 @@
+[package]
+name = "winc-image-preview"
+version = "1.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+heifer = { version = "1.11.0", default-features = false, features = ["avif", "heic"] }
+icns = "0.5"
+image = { version = "0.25.10", default-features = false, features = ["dds", "exr", "hdr", "pnm", "qoi", "tga"] }
+jxl-oxide = { version = "0.12.6", default-features = false, features = ["image"] }
+serde_json = "1"
+winc-plugin = { git = "https://github.com/DEEIX-AI/winc-plugins", rev = "11f08f8c2f9bd656d0cba34c9961101caa90f512" }
+zune-psd = "0.5.2"
+
+[profile.release]
+strip = true
+lto = "thin"
