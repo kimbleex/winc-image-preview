@@ -4,6 +4,8 @@ Open AVIF, HEIC, HEIF, JPEG XL, PSD, ICNS, TGA, QOI, DDS, EXR, HDR and Netpbm fi
 
 [English guide](plugins/image-preview/README.md) · [简体中文](plugins/image-preview/README.zh-CN.md)
 
+![Winc 0.4.0 displaying a 720 × 360 AVIF file in a document tab](docs/avif-preview.png)
+
 ## Install
 
 In Winc 0.4.0 or later, open Settings → Plugins → Add plugin, choose Git, and enter `https://github.com/kimbleex/winc-image-preview`. Enable Image Preview and approve its executable. Winc downloads the matching release binary and verifies its size and SHA-256.
