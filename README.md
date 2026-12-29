@@ -23,7 +23,7 @@ python3 tests/protocol.py target/release/winc-image-preview
 winc plugin check plugins/image-preview
 ```
 
-On Windows append `.exe` to the executable path. The protocol test talks to the compiled program over stdin and stdout, exercises a real AVIF snapshot and verifies both tile transports. The small test fixtures are synthetic.
+On Windows append `.exe` to the executable path. The protocol test talks to the compiled program over stdin and stdout, exercises AVIF and 48 MP / 50 MP HEIC snapshots, and verifies both tile transports, cache exhaustion, view release, tab closure, snapshot replacement and host limits. Test fixtures are synthetic. The large HEIC fixtures were generated from `tests/data/red.heic` with macOS `sips --resampleHeightWidth 6048 8064` and `sips --resampleHeightWidth 6144 8192`. The cache boundary test holds 512 MiB of decoded pixels.
 
 ## Publishing
 

@@ -14,7 +14,7 @@ use winc_plugin::{
 
 const PAGE: &str = "preview";
 const NODE: &str = "image";
-const MAX_CACHED_PIXELS: u64 = 64 * 1024 * 1024;
+const MAX_CACHED_PIXELS: u64 = 128 * 1024 * 1024;
 
 struct View {
     key: ViewKey,

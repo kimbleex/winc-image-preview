@@ -19,7 +19,7 @@ pub struct Limits {
 impl Limits {
     pub fn new(available: u64, side: u32) -> Self {
         Self {
-            pixels: available.min(32 << 20),
+            pixels: available.min(64 << 20),
             side,
         }
     }
@@ -225,5 +225,21 @@ mod tests {
             Fault::Limit.code()
         );
         assert!(limits.read(path, &bytes[..32], &cancel).is_err());
+    }
+
+    #[test]
+    fn photo_dimensions_respect_image_cache_and_side_limits() {
+        let limits = Limits::new(128 << 20, 32_768);
+        assert!(limits.check(8064, 6048).is_ok());
+        assert!(limits.check(8192, 6144).is_ok());
+        assert!(limits.check(8192, 8192).is_ok());
+        assert!(matches!(limits.check(8193, 8192), Err(Fault::Limit)));
+        assert!(matches!(limits.check(32_769, 1), Err(Fault::Limit)));
+        assert!(matches!(limits.check(0, 1), Err(Fault::Limit)));
+
+        let occupied = 8064_u64 * 6048 * 2;
+        let remaining = Limits::new((128 << 20) - occupied, 32_768);
+        assert!(remaining.check(4032, 3024).is_ok());
+        assert!(matches!(remaining.check(8064, 6048), Err(Fault::Limit)));
     }
 }
