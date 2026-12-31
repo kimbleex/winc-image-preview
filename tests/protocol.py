@@ -14,13 +14,15 @@ PIXELS = bytes([0, 0, 0, 255, 255, 255, 255, 64])
 TILE_TOKENS = count(100)
 
 
-def send(method, params, request_id=None):
-    message = {"jsonrpc": "2.0", "method": "winc/" + method, "params": params}
+def send(method, params, request_id=None, *, flush=True):
+    method = method if method.startswith("$/") else "winc/" + method
+    message = {"jsonrpc": "2.0", "method": method, "params": params}
     if request_id is not None:
         message["id"] = request_id
     body = json.dumps(message).encode()
     process.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
-    process.stdin.flush()
+    if flush:
+        process.stdin.flush()
 
 
 def receive():
@@ -214,10 +216,30 @@ def check_host_file_limit(directory):
     send("exit", {})
 
 
+def check_cancelled_replacement(directory):
+    initialize()
+    small = (SAMPLE.parent / "red.heic").resolve()
+    view = open_image(1, small, (16, 16))
+    large = (SAMPLE.parent / "red-50mp.heic").resolve()
+    content = {"token": 800, "path": str(large), "remote": None, "bytes": large.stat().st_size}
+    replacement = {"page": "preview", "tab": 1, "view": 1, "snapshot": 2, "version": 1, "content": content}
+    # Flush both messages together so cancellation cannot be delayed by the
+    # test process being descheduled between writes.
+    send("revert", replacement, 800, flush=False)
+    send("$/cancelRequest", {"id": 800})
+    reply = receive()
+    assert reply["id"] == 800 and reply["error"]["code"] == -32800, reply
+    check_red_tiles(view, (16, 16), directory)
+    # A subsequent replacement must still work after the cancelled request.
+    mount_image(1, small, (16, 16), snapshot=3, revert=True)
+    send("exit", {})
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         for scenario in (
-            check, check_photo_limits, check_cache_boundary, check_host_limits, check_host_file_limit
+            check, check_photo_limits, check_cache_boundary, check_host_limits, check_host_file_limit,
+            check_cancelled_replacement,
         ):
             with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
                 try:

@@ -1,11 +1,12 @@
 mod decode;
+mod pixels;
 mod raster;
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use image::RgbaImage;
+use pixels::Image;
 use serde_json::{Value, json};
 use winc_plugin::{
     Call, Cancel, Fault, FileMount, Handler, Host, Location, Messages, ReleaseView, Reply, Revert,
@@ -18,7 +19,7 @@ const MAX_CACHED_PIXELS: u64 = 128 * 1024 * 1024;
 
 struct View {
     key: ViewKey,
-    image: RgbaImage,
+    image: Image,
 }
 
 struct Tab {
@@ -145,7 +146,7 @@ impl Viewer {
                 if view.key.view == key.view {
                     return Err(Fault::Stale.into());
                 }
-                available -= (view.image.len() / 4) as u64;
+                available -= view.image.pixels();
             }
         }
 

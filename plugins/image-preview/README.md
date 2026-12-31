@@ -21,7 +21,7 @@ Requires Winc 0.4.0 or later on macOS, Windows or Linux, running on arm64 or x64
 | .exr, .hdr | RGB OpenEXR and Radiance with highlights compressed for SDR viewing |
 | .pbm, .pgm, .ppm, .pam, .pnm | Netpbm images |
 
-This is a read-only file viewer. Markdown inline images use Winc's built-in renderer. The viewer accepts files up to 256 MiB, images up to 32,768 pixels per side and 67,108,864 pixels in total, and caches up to 134,217,728 decoded pixels per process. The pixel budgets accommodate 48 MP and 50 MP photos, including two open at once. Winc and individual decoders may impose lower limits.
+This is a read-only file viewer. Markdown inline images use Winc's built-in renderer. The viewer accepts files up to 256 MiB, images up to 32,768 pixels per side and 67,108,864 pixels in total, and caches up to 134,217,728 decoded pixels per process. Opaque images use RGB storage at three bytes per pixel, and images with transparency use RGBA at four bytes per pixel. The pixel budgets accommodate 48 MP and 50 MP photos, including two open at once. Winc and individual decoders may impose lower limits.
 
 ## Permissions and data
 

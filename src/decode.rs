@@ -1,5 +1,8 @@
 use std::io::Cursor;
 use std::path::Path;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use jxl_oxide::integration::JxlDecoder;
@@ -8,6 +11,8 @@ use zune_psd::PSDDecoder;
 use zune_psd::zune_core::{
     bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions, result::DecodingResult,
 };
+
+use crate::pixels::Image;
 
 const MAX_BYTES: u64 = 384 << 20;
 
@@ -32,7 +37,7 @@ impl Limits {
         Ok(())
     }
 
-    pub fn read(&self, path: &Path, bytes: &[u8], cancel: &Cancel) -> Result<RgbaImage, RpcError> {
+    pub fn read(&self, path: &Path, bytes: &[u8], cancel: &Cancel) -> Result<Image, RpcError> {
         cancel.check()?;
         let ext = path
             .extension()
@@ -40,16 +45,19 @@ impl Limits {
             .ok_or(Fault::Invalid)?
             .to_ascii_lowercase();
         let image = match ext.as_str() {
-            "avif" | "heic" | "heif" => self.heif(bytes)?,
-            "psd" => self.photoshop(bytes)?,
-            "icns" => self.icon(bytes)?,
-            "jxl" => self.raster(JxlDecoder::new(Cursor::new(bytes)).map_err(image_error)?)?,
+            "avif" | "heic" | "heif" => self.heif(bytes, cancel)?,
+            "psd" => self.photoshop(bytes, cancel)?,
+            "icns" => self.icon(bytes, cancel)?,
+            "jxl" => self.raster(
+                JxlDecoder::new(Cursor::new(bytes)).map_err(image_error)?,
+                cancel,
+            )?,
             _ => {
                 let format = ImageFormat::from_extension(&ext).ok_or(Fault::Invalid)?;
                 let decoder = ImageReader::with_format(Cursor::new(bytes), format)
                     .into_decoder()
                     .map_err(image_error)?;
-                self.raster(decoder)?
+                self.raster(decoder, cancel)?
             }
         };
         self.check(image.width(), image.height())?;
@@ -57,50 +65,69 @@ impl Limits {
         Ok(image)
     }
 
-    fn heif(&self, bytes: &[u8]) -> Result<RgbaImage, Fault> {
+    fn heif(&self, bytes: &[u8], cancel: &Cancel) -> Result<Image, RpcError> {
         let info = heifer::read_info(bytes).map_err(|_| Fault::Failed)?;
         self.check(info.width, info.height)?;
+        cancel.check()?;
         let options = heifer::Options::new()
             .with_max_pixels(self.pixels)
             .with_max_memory_bytes(MAX_BYTES)
             .with_max_threads(2)
             .with_fallback_to_coded_color(true);
-        let image = heifer::decode_srgb_rgba8(bytes, &options).map_err(|error| match error {
-            heifer::Error::LimitExceeded(_) => Fault::Limit,
-            _ => Fault::Failed,
-        })?;
-        RgbaImage::from_raw(image.width, image.height, image.data).ok_or(Fault::Failed)
+        let image = heif_decode(bytes, &options, cancel)?;
+        let rgba =
+            RgbaImage::from_raw(image.width, image.height, image.data).ok_or(Fault::Failed)?;
+        if image.has_alpha {
+            Image::from_rgba(rgba, cancel)
+        } else {
+            Image::from_opaque_rgba(rgba, cancel)
+        }
     }
 
-    fn raster(&self, mut decoder: impl ImageDecoder) -> Result<RgbaImage, Fault> {
+    fn raster(&self, mut decoder: impl ImageDecoder, cancel: &Cancel) -> Result<Image, RpcError> {
         let (width, height) = decoder.dimensions();
         self.check(width, height)?;
         if decoder.total_bytes() > MAX_BYTES {
-            return Err(Fault::Limit);
+            return Err(Fault::Limit.into());
         }
         let mut limits = image::Limits::default();
         limits.max_image_width = Some(self.side);
         limits.max_image_height = Some(self.side);
         limits.max_alloc = Some(MAX_BYTES);
         decoder.set_limits(limits).map_err(image_error)?;
+        cancel.check()?;
         let image = DynamicImage::from_decoder(decoder).map_err(image_error)?;
-        match image {
-            DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_) => {
-                // Show linear-light highlights on an SDR display, preserving alpha.
-                let mut rgba = image.into_rgba32f();
-                for pixel in rgba.pixels_mut() {
-                    for value in &mut pixel.0[..3] {
-                        let linear = value.max(0.0);
-                        *value = (linear / (1.0 + linear)).powf(1.0 / 2.2);
+        cancel.check()?;
+        let image = match image {
+            DynamicImage::ImageRgb32F(rgb) => {
+                // Map linear RGB directly into RGB8 without a full RGBA32F copy.
+                let mut output = image::RgbImage::new(width, height);
+                for (source, target) in rgb.rows().zip(output.rows_mut()) {
+                    cancel.check()?;
+                    for (pixel, target) in source.zip(target) {
+                        *target = image::Rgb(pixel.0.map(tone_map));
                     }
                 }
-                Ok(DynamicImage::ImageRgba32F(rgba).into_rgba8())
+                DynamicImage::ImageRgb8(output)
             }
-            _ => Ok(image.into_rgba8()),
-        }
+            DynamicImage::ImageRgba32F(rgba) => {
+                let mut output = RgbaImage::new(width, height);
+                for (source, target) in rgba.rows().zip(output.rows_mut()) {
+                    cancel.check()?;
+                    for (pixel, target) in source.zip(target) {
+                        let [r, g, b, a] = pixel.0;
+                        *target =
+                            image::Rgba([tone_map(r), tone_map(g), tone_map(b), float_byte(a)]);
+                    }
+                }
+                DynamicImage::ImageRgba8(output)
+            }
+            image => image,
+        };
+        Image::from_dynamic(image, cancel)
     }
 
-    fn photoshop(&self, bytes: &[u8]) -> Result<RgbaImage, Fault> {
+    fn photoshop(&self, bytes: &[u8], cancel: &Cancel) -> Result<Image, RpcError> {
         let options = DecoderOptions::new_safe()
             .set_max_width(self.side as usize)
             .set_max_height(self.side as usize);
@@ -111,12 +138,13 @@ impl Limits {
         self.check(width, height)?;
         let color = decoder.colorspace().ok_or(Fault::Failed)?;
         if !matches!(color, ColorSpace::Luma | ColorSpace::RGB | ColorSpace::RGBA) {
-            return Err(Fault::Failed);
+            return Err(Fault::Failed.into());
         }
+        cancel.check()?;
         let data = match decoder.decode().map_err(|_| Fault::Failed)? {
             DecodingResult::U8(data) => data,
             DecodingResult::U16(data) => data.into_iter().map(|v| (v >> 8) as u8).collect(),
-            _ => return Err(Fault::Failed),
+            _ => return Err(Fault::Failed.into()),
         };
         let image = match color {
             ColorSpace::Luma => {
@@ -127,10 +155,10 @@ impl Limits {
             }
             _ => RgbaImage::from_raw(width, height, data).map(DynamicImage::ImageRgba8),
         };
-        Ok(image.ok_or(Fault::Failed)?.into_rgba8())
+        Image::from_dynamic(image.ok_or(Fault::Failed)?, cancel)
     }
 
-    fn icon(&self, bytes: &[u8]) -> Result<RgbaImage, Fault> {
+    fn icon(&self, bytes: &[u8], cancel: &Cancel) -> Result<Image, RpcError> {
         // Bound each element before the ICNS reader allocates its declared length.
         let mut rest = bytes.get(8..).ok_or(Fault::Failed)?;
         let mut count = 0;
@@ -139,7 +167,7 @@ impl Limits {
             let length = u32::from_be_bytes(length.try_into().map_err(|_| Fault::Failed)?) as usize;
             count += 1;
             if length < 8 || count > 1024 {
-                return Err(Fault::Failed);
+                return Err(Fault::Failed.into());
             }
             rest = rest.get(length..).ok_or(Fault::Failed)?;
         }
@@ -147,19 +175,61 @@ impl Limits {
         let mut icons = family.available_icons();
         icons.sort_by_key(|icon| std::cmp::Reverse(icon.pixel_width()));
         for icon in icons {
+            cancel.check()?;
             self.check(icon.pixel_width(), icon.pixel_height())?;
             if let Ok(bitmap) = family.get_icon_with_type(icon) {
                 let rgba = bitmap.convert_to(icns::PixelFormat::RGBA);
-                return RgbaImage::from_raw(
-                    rgba.width(),
-                    rgba.height(),
-                    rgba.into_data().into_vec(),
-                )
-                .ok_or(Fault::Failed);
+                let image =
+                    RgbaImage::from_raw(rgba.width(), rgba.height(), rgba.into_data().into_vec())
+                        .ok_or(Fault::Failed)?;
+                return Image::from_rgba(image, cancel);
             }
         }
-        Err(Fault::Failed)
+        Err(Fault::Failed.into())
     }
+}
+
+// Bridge the host cancellation flag to the decoder while it is inside codec work.
+// The completion channel also wakes the monitor immediately after short decodes.
+fn heif_decode(
+    bytes: &[u8],
+    options: &heifer::Options,
+    cancel: &Cancel,
+) -> Result<heifer::Image<u8>, RpcError> {
+    let control = heifer::DecodeControl::new();
+    let result = thread::scope(|scope| {
+        let (done, receiver) = mpsc::channel::<()>();
+        let control_ref = &control;
+        scope.spawn(move || {
+            while let Err(mpsc::RecvTimeoutError::Timeout) =
+                receiver.recv_timeout(Duration::from_millis(2))
+            {
+                if cancel.is_cancelled() {
+                    control_ref.cancel();
+                    break;
+                }
+            }
+        });
+        let result = heifer::decode_srgb_rgba8_with_control(bytes, options, &control);
+        drop(done);
+        result
+    });
+    cancel.check()?;
+    result.map_err(|error| match error {
+        heifer::Error::LimitExceeded(_) => Fault::Limit.into(),
+        _ => Fault::Failed.into(),
+    })
+}
+
+fn float_byte(value: f32) -> u8 {
+    // Match image's float conversion, including NaN mapping to white.
+    let clamped = if value < 1.0 { value.max(0.0) } else { 1.0 };
+    (clamped * 255.0).round() as u8
+}
+
+fn tone_map(value: f32) -> u8 {
+    let linear = value.max(0.0);
+    float_byte((linear / (1.0 + linear)).powf(1.0 / 2.2))
 }
 
 fn image_error(error: image::ImageError) -> Fault {
@@ -174,9 +244,13 @@ mod tests {
     use super::*;
 
     fn read(name: &str, bytes: &[u8]) -> RgbaImage {
-        Limits::new(1024, 32)
+        match Limits::new(1024, 32)
             .read(Path::new(name), bytes, &Cancel::default())
             .unwrap_or_else(|e| panic!("{name}: {e:?}"))
+        {
+            Image::Rgb(image) => DynamicImage::ImageRgb8(image).into_rgba8(),
+            Image::Rgba(image) => image,
+        }
     }
 
     #[test]
@@ -225,6 +299,72 @@ mod tests {
             Fault::Limit.code()
         );
         assert!(limits.read(path, &bytes[..32], &cancel).is_err());
+    }
+
+    #[test]
+    fn float_images_keep_tone_mapping_alpha_and_special_values() {
+        let values = [
+            0.0,
+            -1.0,
+            0.001,
+            0.18,
+            0.5,
+            1.0,
+            100.0,
+            f32::INFINITY,
+            f32::NAN,
+        ];
+        for has_alpha in [false, true] {
+            let floats = image::Rgba32FImage::from_fn(values.len() as u32, 2, |x, y| {
+                image::Rgba([values[x as usize], 0.25, 4.0, y as f32])
+            });
+            let source = if has_alpha {
+                DynamicImage::ImageRgba32F(floats)
+            } else {
+                DynamicImage::ImageRgb32F(DynamicImage::ImageRgba32F(floats).into_rgb32f())
+            };
+            let mut bytes = Cursor::new(Vec::new());
+            source.write_to(&mut bytes, ImageFormat::OpenExr).unwrap();
+            // Calculate the previous result from the decoded float samples.
+            let decoded =
+                ImageReader::with_format(Cursor::new(bytes.get_ref()), ImageFormat::OpenExr)
+                    .decode()
+                    .unwrap();
+            let mut expected = decoded.into_rgba32f();
+            for pixel in expected.pixels_mut() {
+                for value in &mut pixel.0[..3] {
+                    let linear = value.max(0.0);
+                    *value = (linear / (1.0 + linear)).powf(1.0 / 2.2);
+                }
+            }
+            let expected = DynamicImage::ImageRgba32F(expected).into_rgba8();
+            assert_eq!(read("float.exr", bytes.get_ref()), expected);
+        }
+    }
+
+    #[test]
+    fn cancelled_reads_do_not_decode_or_convert() {
+        let cancel = Cancel::default();
+        cancel.cancel();
+        for (name, bytes) in [
+            (
+                "red.heic",
+                include_bytes!("../tests/data/red.heic").as_slice(),
+            ),
+            (
+                "red.exr",
+                include_bytes!("../tests/data/red.exr").as_slice(),
+            ),
+            (
+                "red.psd",
+                include_bytes!("../tests/data/red.psd").as_slice(),
+            ),
+        ] {
+            let error = Limits::new(1024, 32)
+                .read(Path::new(name), bytes, &cancel)
+                .unwrap_err();
+            assert_eq!(error.code(), Fault::Cancelled.code());
+        }
     }
 
     #[test]
