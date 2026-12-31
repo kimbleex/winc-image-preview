@@ -46,4 +46,8 @@ The six executable protocol scenarios cover both RGBA transports, 48 MP and 50 M
 
 The protocol cancellation regression queues the replacement and cancellation together to avoid depending on test-process scheduling. The separate timed measurement above exercises a decode already in progress. Decoder-internal cancellation is connected for AVIF, HEIC, and HEIF. Other formats check cancellation at decoder boundaries and during the applicable pixel conversion and rendering loops.
 
-The GitHub Actions workflow builds six platform/architecture packages. Native runtime checks are configured for five CI targets, with macOS arm64 runtime validation performed locally. The run for this release must complete before its results, package hashes, or release URLs are added to the Registry submission.
+GitHub Actions run `52893879770` completed successfully for all six targets on December 31, 2026. The packages were built from source commit `00f8339e621c9c372d004ed4c517513d0ead34e9`. Linux arm64/x64, Windows arm64/x64, and macOS x64 each passed the 10 Rust tests and all six executable protocol scenarios in CI. The macOS arm64 package was cross-compiled on an Intel runner, then downloaded and passed all six protocol scenarios locally on Apple Silicon. The same source passed the 10 release-mode Rust tests locally.
+
+All six downloaded ZIPs passed archive integrity, expected file contents, bundled license checks, and executable architecture verification. Unix packages retain executable permissions. The plugin manifest pins each release ZIP by its measured size and SHA-256. Winc's manifest checker reported zero errors and zero warnings.
+
+[Six-platform build and test run](https://github.com/kimbleex/winc-image-preview/actions/runs/52893879770)
